@@ -12,6 +12,10 @@ pycroncage is a defensive parser, auditor, frequency limiter, and deterministic 
 
 ## Reporting
 
+Report suspected vulnerabilities privately through GitHub Security Advisories:
+
+https://github.com/draarivpatel-ui/pycroncage/security/advisories/new
+
 Do not open a public issue for a vulnerability that has a working exploit or affects downstream users. Use the security contact mechanism shown on the project repository page when one is available, or open a private security advisory there. Include a minimal expression, the selected policy, the pycroncage version, the Python version, expected behavior, observed behavior, and whether timezone data is involved.
 
 ## Operational guidance
