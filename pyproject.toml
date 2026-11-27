@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pycroncage"
+version = "1.0.0"
+description = "Zero-dependency cron expression security firewall, frequency limiter, and deterministic next-run validator"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "draarivpatel-ui contributors" }]
+keywords = [
+    "airflow",
+    "apscheduler",
+    "celery",
+    "cron",
+    "cwe-400",
+    "cwe-78",
+    "cwe-93",
+    "security",
+    "scheduler",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: System :: Systems Administration",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.scripts]
+pycroncage = "pycroncage.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/draarivpatel-ui/pycroncage"
+Repository = "https://github.com/draarivpatel-ui/pycroncage"
+Issues = "https://github.com/draarivpatel-ui/pycroncage/issues"
+Documentation = "https://github.com/draarivpatel-ui/pycroncage#readme"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["pycroncage*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+pycroncage = ["py.typed"]

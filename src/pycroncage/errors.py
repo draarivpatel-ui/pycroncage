@@ -1,0 +1,86 @@
+"""Typed errors and stable machine readable codes for pycroncage."""
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Any, Dict, Mapping, Optional
+
+PYCRONCAGE_ERROR_CODES: Dict[str, str] = {
+    "INVALID_INPUT": "PYCRONCAGE_INVALID_INPUT",
+    "INVALID_POLICY": "PYCRONCAGE_INVALID_POLICY",
+    "INVALID_UTF8": "PYCRONCAGE_INVALID_UTF8",
+    "INVALID_UNICODE": "PYCRONCAGE_INVALID_UNICODE",
+    "UNPAIRED_SURROGATE": "PYCRONCAGE_UNPAIRED_SURROGATE",
+    "CONTROL_CHARACTER": "PYCRONCAGE_CONTROL_CHARACTER",
+    "INPUT_RELEASED": "PYCRONCAGE_INPUT_RELEASED",
+    "EXPRESSION_TOO_LONG": "PYCRONCAGE_EXPRESSION_TOO_LONG",
+    "FIELD_TOO_LONG": "PYCRONCAGE_FIELD_TOO_LONG",
+    "FIELD_COUNT": "PYCRONCAGE_FIELD_COUNT",
+    "TRAILING_COMMAND": "PYCRONCAGE_TRAILING_COMMAND",
+    "ENVIRONMENT_INJECTION": "PYCRONCAGE_ENVIRONMENT_INJECTION",
+    "COMMAND_INJECTION": "PYCRONCAGE_COMMAND_INJECTION",
+    "INVALID_CHARACTER": "PYCRONCAGE_INVALID_CHARACTER",
+    "INVALID_MACRO": "PYCRONCAGE_INVALID_MACRO",
+    "REBOOT_FORBIDDEN": "PYCRONCAGE_REBOOT_FORBIDDEN",
+    "SECONDS_FORBIDDEN": "PYCRONCAGE_SECONDS_FORBIDDEN",
+    "QUARTZ_FORBIDDEN": "PYCRONCAGE_QUARTZ_FORBIDDEN",
+    "INVALID_FIELD": "PYCRONCAGE_INVALID_FIELD",
+    "INVALID_VALUE": "PYCRONCAGE_INVALID_VALUE",
+    "INVALID_RANGE": "PYCRONCAGE_INVALID_RANGE",
+    "INVALID_STEP": "PYCRONCAGE_INVALID_STEP",
+    "DUPLICATE_LIST_ITEM": "PYCRONCAGE_DUPLICATE_LIST_ITEM",
+    "LIST_TOO_LONG": "PYCRONCAGE_LIST_TOO_LONG",
+    "EMPTY_FIELD": "PYCRONCAGE_EMPTY_FIELD",
+    "IMPOSSIBLE_DATE": "PYCRONCAGE_IMPOSSIBLE_DATE",
+    "NO_RUN_IN_HORIZON": "PYCRONCAGE_NO_RUN_IN_HORIZON",
+    "UNSUPPORTED_SCHEDULE": "PYCRONCAGE_UNSUPPORTED_SCHEDULE",
+    "FREQUENCY_TOO_HIGH": "PYCRONCAGE_FREQUENCY_TOO_HIGH",
+    "HOURLY_RATE_TOO_HIGH": "PYCRONCAGE_HOURLY_RATE_TOO_HIGH",
+    "DAILY_RATE_TOO_HIGH": "PYCRONCAGE_DAILY_RATE_TOO_HIGH",
+    "DOM_DOW_UNION": "PYCRONCAGE_DOM_DOW_UNION",
+    "THUNDERING_HERD": "PYCRONCAGE_THUNDERING_HERD",
+    "SECONDS_DIALECT": "PYCRONCAGE_SECONDS_DIALECT",
+    "QUARTZ_DIALECT": "PYCRONCAGE_QUARTZ_DIALECT",
+    "REBOOT_ALLOWED": "PYCRONCAGE_REBOOT_ALLOWED",
+    "DST_NONEXISTENT": "PYCRONCAGE_DST_NONEXISTENT",
+    "DST_AMBIGUOUS": "PYCRONCAGE_DST_AMBIGUOUS",
+    "TIMEZONE_UNAVAILABLE": "PYCRONCAGE_TIMEZONE_UNAVAILABLE",
+    "INVALID_TIMEZONE": "PYCRONCAGE_INVALID_TIMEZONE",
+    "INVALID_COUNT": "PYCRONCAGE_INVALID_COUNT",
+    "INVALID_START": "PYCRONCAGE_INVALID_START",
+    "INVALID_SEED": "PYCRONCAGE_INVALID_SEED",
+    "FINDINGS_TRUNCATED": "PYCRONCAGE_FINDINGS_TRUNCATED",
+    "POLICY_FAIL_CLOSED": "PYCRONCAGE_POLICY_FAIL_CLOSED",
+}
+
+ERROR_CODES = PYCRONCAGE_ERROR_CODES
+CODE = MappingProxyType(PYCRONCAGE_ERROR_CODES)
+
+
+class CronCageError(Exception):
+    """A typed pycroncage input, policy, parsing, scheduling, or CLI failure."""
+
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        field: Optional[str] = None,
+        offset: Optional[int] = None,
+    ) -> None:
+        self.code = code
+        self.detail = detail
+        self.field = field
+        self.offset = offset
+        super().__init__(code + ": " + detail)
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "code": self.code,
+            "detail": self.detail,
+            "field": self.field,
+            "offset": self.offset,
+        }
+
+    def __repr__(self) -> str:
+        return "CronCageError({!r}, {!r}, field={!r}, offset={!r})".format(
+            self.code, self.detail, self.field, self.offset
+        )

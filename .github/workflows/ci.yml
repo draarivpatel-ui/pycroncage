@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: PYTHONPATH=src python3 -m unittest discover -s tests
+      - name: Run CLI smoke tests
+        run: |
+          PYTHONPATH=src python3 -m pycroncage normalize '0 0 * * 7' --policy high_freq
+          PYTHONPATH=src python3 -m pycroncage audit '0 0 * * *' --policy high_freq --from 2027-01-01T00:00:00Z --json
+          PYTHONPATH=src python3 -m pycroncage next '0 0 29 2 *' --policy high_freq --count 2 --from 2027-01-01T00:00:00Z --json
+          PYTHONPATH=src python3 -m pycroncage jitter '0 * * * *' --policy high_freq --seed tenant-a
+          PYTHONPATH=src python3 -m pycroncage --version
+          if PYTHONPATH=src python3 -m pycroncage audit '* * * * *' --policy strict --json; then
+            echo 'runaway cron unexpectedly passed' >&2
+            exit 1
+          else
+            code=$?
+            if [ "$code" -ne 1 ]; then
+              echo "expected audit exit 1, got $code" >&2
+              exit 1
+            fi
+          fi
+      - name: Install build tooling
+        run: python3 -m pip install build
+      - name: Build source and wheel distributions
+        run: python3 -m build
+      - name: Verify distribution contents
+        run: python3 scripts/check_dist.py dist
