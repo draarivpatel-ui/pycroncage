@@ -72,7 +72,10 @@ def _parse_start(value: Optional[str]) -> Optional[datetime]:
         raise CronCageError(CODE["INVALID_START"], "start timestamp is not valid ISO 8601", field="from")
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
+    try:
+        return parsed.astimezone(UTC)
+    except (OverflowError, OSError, ValueError):
+        raise CronCageError(CODE["INVALID_START"], "start timestamp cannot be represented in UTC", field="from")
 
 
 def _iso_utc(value: datetime) -> str:

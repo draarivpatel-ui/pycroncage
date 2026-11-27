@@ -7,7 +7,7 @@ pycroncage is a defensive parser, auditor, frequency limiter, and deterministic 
 - Parser differentials that make a hostile expression execute more often than the audit reports.
 - Injection input that survives normalization or command line output without neutralization.
 - Infinite loops, unbounded memory use, or superlinear parsing behavior.
-- Incorrect impossible-date, leap-year, month-boundary, or DST behavior.
+- Incorrect impossible-date, leap-year, month-boundary, DST transition-compression, or repeated-civil-time behavior.
 - Mutability or caller-owned container leaks in policy and result objects.
 
 ## Reporting

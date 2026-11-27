@@ -323,7 +323,7 @@ class CronExpression(_CronExpressionBase):
         if macro is not None and type(macro) is not str:
             raise _invalid_policy("macro must be a string or None", "macro")
         for label, text_value in (("original", original), ("normalized", normalized)):
-            if any(ord(character) < 0x20 or ord(character) > 0x7E for character in text_value):
+            if any((ord(character) < 0x20 and not (label == "original" and character == "\t")) or ord(character) > 0x7E for character in text_value):
                 raise _invalid_policy(label + " must contain printable ASCII only", label)
         if reboot:
             if field_count != 0:

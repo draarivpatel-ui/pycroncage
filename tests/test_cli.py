@@ -135,6 +135,12 @@ class CliCommandTests(CronCageTestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn(b"PYCRONCAGE_INVALID_START", proc.stderr)
 
+    def test_next_start_utc_overflow_is_typed_not_traceback(self):
+        proc = run_cli("next", "0 0 * * *", "--policy", "high_freq", "--from", "9999-12-31T23:00:00-14:00")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(b"PYCRONCAGE_INVALID_START", proc.stderr)
+        self.assertNotIn(b"Traceback", proc.stderr)
+
     def test_jitter_plain(self):
         proc = run_cli("jitter", "0 * * * *", "--policy", "high_freq", "--seed", "tenant-alpha")
         self.assertEqual(proc.returncode, 0)

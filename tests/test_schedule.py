@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 
 from helpers import CronCageTestCase
-from pycroncage import HIGH_FREQ_POLICY, CronCageError, audit_cron, day_matches, detect_dst_hazards, estimate_frequency, next_runs, parse_cron
+from pycroncage import HIGH_FREQ_POLICY, SAAS_POLICY, CronCageError, audit_cron, day_matches, detect_dst_hazards, estimate_frequency, next_runs, parse_cron
 
 POLICY = HIGH_FREQ_POLICY
 UTC = timezone.utc
@@ -215,6 +215,21 @@ class CalendarCorrectnessTests(CronCageTestCase):
             next_runs("0 0 * * *", 1, datetime(2027, 1, 1, tzinfo=UTC), policy=POLICY, horizon_days=0)
         self.assertErrorCode(caught.exception, "PYCRONCAGE_INVALID_INPUT")
 
+    def test_final_representable_day_can_return_last_run(self):
+        start = datetime(9999, 12, 30, 23, 59, 59, tzinfo=UTC)
+        self.assertEqual(next_runs("0 0 * * *", 1, start, policy=POLICY), (datetime(9999, 12, 31, tzinfo=UTC),))
+
+    def test_datetime_maximum_horizon_is_typed_not_overflow(self):
+        with self.assertRaises(CronCageError) as caught:
+            next_runs("0 0 * * *", 1, datetime(9999, 12, 31, tzinfo=UTC), policy=POLICY)
+        self.assertErrorCode(caught.exception, "PYCRONCAGE_NO_RUN_IN_HORIZON")
+
+    def test_start_offset_conversion_overflow_is_typed(self):
+        aware = datetime(9999, 12, 31, 23, 0, tzinfo=timezone(timedelta(hours=-14)))
+        with self.assertRaises(CronCageError) as caught:
+            next_runs("0 0 * * *", 1, aware, policy=POLICY)
+        self.assertErrorCode(caught.exception, "PYCRONCAGE_INVALID_START")
+
 
 class DomDowUnionTests(CronCageTestCase):
     def test_union_matches_day_of_month_when_not_monday(self):
@@ -319,3 +334,44 @@ class TimezoneTests(CronCageTestCase):
         result = audit_cron("0 0 * * *", policy=POLICY, timezone="bad name", start=datetime(2027, 1, 1, tzinfo=UTC))
         self.assertFalse(result.valid)
         self.assertIn("PYCRONCAGE_INVALID_TIMEZONE", [item.code for item in result.findings])
+
+    def test_invalid_timezone_punctuation_is_rejected(self):
+        for name in ("bad;name", "bad\\name", "C:\\tzif", "America/./New_York"):
+            result = audit_cron("0 0 * * *", policy=POLICY, timezone=name, start=datetime(2027, 1, 1, tzinfo=UTC))
+            self.assertFalse(result.valid, name)
+            self.assertIn("PYCRONCAGE_INVALID_TIMEZONE", [item.code for item in result.findings])
+
+    def test_dst_transition_compression_is_frequency_error(self):
+        result = audit_cron(
+            "0,59 1,3 8 3 *",
+            policy=SAAS_POLICY,
+            timezone="America/New_York",
+            start=datetime(2026, 3, 7, 12, 0, tzinfo=UTC),
+        )
+        self.assertFalse(result.valid)
+        self.assertIn("PYCRONCAGE_FREQUENCY_TOO_HIGH", [item.code for item in result.findings])
+
+    def test_dst_transition_compression_caught_by_transition_scan(self):
+        policy = HIGH_FREQ_POLICY.replace(min_interval_seconds=59)
+        result = audit_cron(
+            "0,59 0,59 1,3 8 3 *",
+            policy=policy,
+            timezone="America/New_York",
+            start=datetime(2026, 3, 7, 12, 0, tzinfo=UTC),
+        )
+        self.assertFalse(result.valid)
+        self.assertIn("PYCRONCAGE_FREQUENCY_TOO_HIGH", [item.code for item in result.findings])
+
+    def test_dst_frequency_check_not_suppressed_by_sample_horizon(self):
+        result = audit_cron(
+            "0,59 1,3 8 3 *",
+            policy=SAAS_POLICY,
+            timezone="America/New_York",
+            start=datetime(2026, 3, 7, 12, 0, tzinfo=UTC),
+            horizon_days=1,
+        )
+        self.assertIn("PYCRONCAGE_FREQUENCY_TOO_HIGH", [item.code for item in result.findings])
+
+    def test_far_future_timezone_horizon_is_bounded(self):
+        hazards = detect_dst_hazards("0 0 * * *", "America/New_York", datetime(9999, 12, 31, tzinfo=UTC), policy=POLICY)
+        self.assertIsInstance(hazards, tuple)

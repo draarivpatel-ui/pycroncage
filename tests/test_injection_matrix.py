@@ -28,7 +28,7 @@ def _control_test(codepoint):
     return test
 
 
-for value in list(range(0x00, 0x20)) + [0x7F] + list(range(0x80, 0xA0)):
+for value in list(range(0x00, 0x09)) + list(range(0x0A, 0x20)) + [0x7F] + list(range(0x80, 0xA0)):
     _add_test(ControlCharacterMatrix, "test_control_%04x" % value, _control_test(value))
 
 

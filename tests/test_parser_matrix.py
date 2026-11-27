@@ -326,6 +326,18 @@ class CanonicalizationTests(CronCageTestCase):
     def test_multiple_internal_spaces(self):
         self.assertEqual(normalize_cron("0   0   *   *   *", policy=POLICY), "0 0 * * *")
 
+    def test_ascii_tab_field_separators(self):
+        self.assertEqual(normalize_cron("0\t0\t*\t*\t*", policy=POLICY), "0 0 * * *")
+
+    def test_mixed_ascii_space_and_tab_separators(self):
+        self.assertEqual(normalize_cron("0 \t0\t * \t*  \t*", policy=POLICY), "0 0 * * *")
+
+    def test_leading_and_trailing_tabs_rejected(self):
+        for text in ("\t0 0 * * *", "0 0 * * *\t"):
+            with self.assertRaises(CronCageError) as caught:
+                parse_cron(text, policy=POLICY)
+            self.assertErrorCode(caught.exception, "PYCRONCAGE_INVALID_INPUT")
+
     def test_leading_zero_numbers(self):
         self.assertEqual(normalize_cron("005 04 03 02 01", policy=POLICY), "5 4 3 2 1")
 

@@ -401,6 +401,21 @@ class JitterTests(CronCageTestCase):
         jittered = suggest_jittered_cron("0 * * * *", "tenant", policy=HIGH_FREQ_POLICY)
         self.assertEqual(normalize_cron(jittered, policy=HIGH_FREQ_POLICY), jittered)
 
+    def test_jitter_rejects_invalid_runaway_input(self):
+        with self.assertRaises(CronCageError) as caught:
+            suggest_jittered_cron("* * * * *", "tenant", policy=SAAS_POLICY)
+        self.assertErrorCode(caught.exception, "PYCRONCAGE_FREQUENCY_TOO_HIGH")
+
+    def test_jitter_rejects_input_it_cannot_make_policy_compliant(self):
+        policy = CI_POLICY.replace(allow_seconds=True)
+        with self.assertRaises(CronCageError) as caught:
+            suggest_jittered_cron("0,30 0 * * * *", "tenant", policy=policy)
+        self.assertErrorCode(caught.exception, "PYCRONCAGE_FREQUENCY_TOO_HIGH")
+
+    def test_jitter_output_passes_audit(self):
+        jittered = suggest_jittered_cron("0 * * * *", "tenant", policy=HIGH_FREQ_POLICY)
+        self.assertTrue(audit_cron(jittered, policy=HIGH_FREQ_POLICY, start=START).valid)
+
     def test_jitter_invalid_seed_type(self):
         with self.assertRaises(CronCageError) as caught:
             suggest_jittered_cron("0 * * * *", object(), policy=HIGH_FREQ_POLICY)

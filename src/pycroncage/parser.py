@@ -58,7 +58,7 @@ _MACROS = {
 }
 
 _ALLOWED_CHARACTERS = frozenset(
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 @*,-/?#"
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 @*,-/?#\t"
 )
 _INJECTION_CHARACTERS = frozenset("%;|`$&<>\\")
 
@@ -87,7 +87,7 @@ def _fail(code: str, detail: str, field: Optional[str] = None, offset: Optional[
 def _scan_characters(text: str) -> None:
     if not text:
         raise _fail(CODE["EMPTY_FIELD"], "cron expression is empty")
-    if text[0] == " " or text[-1] == " ":
+    if text[0] in (" ", "\t") or text[-1] in (" ", "\t"):
         raise _fail(CODE["INVALID_INPUT"], "leading or trailing whitespace is not accepted")
     equals_at = text.find("=")
     if equals_at >= 0:
@@ -105,12 +105,12 @@ def _split_fields(text: str) -> Tuple[Tuple[str, ...], Tuple[int, ...]]:
     index = 0
     size = len(text)
     while index < size:
-        while index < size and text[index] == " ":
+        while index < size and text[index] in (" ", "\t"):
             index += 1
         if index >= size:
             break
         start = index
-        while index < size and text[index] != " ":
+        while index < size and text[index] not in (" ", "\t"):
             index += 1
         fields.append(text[start:index])
         offsets.append(start)

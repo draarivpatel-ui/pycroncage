@@ -39,12 +39,12 @@ def _validate_unicode(text: str) -> None:
         codepoint = ord(character)
         if 0xD800 <= codepoint <= 0xDFFF:
             raise CronCageError(CODE["UNPAIRED_SURROGATE"], "input contains an unpaired UTF-16 surrogate", offset=index)
-        if codepoint < 0x20 or 0x7F <= codepoint <= 0x9F:
+        if (codepoint < 0x20 and character != "\t") or 0x7F <= codepoint <= 0x9F:
             raise CronCageError(CODE["CONTROL_CHARACTER"], "input contains a control character", offset=index)
         category = unicodedata.category(character)
         if category == "Cf" or codepoint in _BIDI_CONTROLS:
             raise CronCageError(CODE["INVALID_UNICODE"], "input contains a Unicode format control", offset=index)
-        if character.isspace() and character != " ":
+        if character.isspace() and character not in (" ", "\t"):
             raise CronCageError(CODE["INVALID_UNICODE"], "input contains non-ASCII whitespace", offset=index)
 
 

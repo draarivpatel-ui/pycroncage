@@ -9,7 +9,7 @@ Python 3.9 through 3.13 are supported. There are no runtime dependencies.
 ## What it rejects or flags
 
 - Shell and crontab command injection, including newlines, carriage returns, percent signs, command separators, pipes, backticks, command substitution, redirection, environment assignments such as `MAILTO=`, and trailing shell commands.
-- Unicode and terminal ambiguity, including C0 and C1 controls, bidirectional controls, Unicode whitespace, unpaired surrogates, and leading or trailing whitespace.
+- Unicode and terminal ambiguity, including C0 controls other than ASCII tab field separators, C1 controls, bidirectional controls, Unicode whitespace, unpaired surrogates, and leading or trailing whitespace.
 - Runaway frequencies such as `* * * * *` or burst-list evasion such as `0,1,2,3,4,5 * * * *` when they violate the selected policy.
 - Duplicate and overlapping list items, excessive lists, zero or out-of-range steps, reverse ranges, overlong fields, and overlong expressions.
 - Impossible schedules such as `0 0 31 2 *` and schedules with no fire time in a caller supplied bounded horizon.
@@ -17,7 +17,7 @@ Python 3.9 through 3.13 are supported. There are no runtime dependencies.
 - Quartz `?`, `L`, `W`, and `#` modifiers unless the policy explicitly enables them.
 - `@reboot` unless the policy explicitly enables it. It remains event driven and has no periodic next run.
 - Ambiguous restricted day-of-month plus day-of-week combinations. pycroncage evaluates the standard Vixie union rule and emits an explicit advisory.
-- Top-of-hour and midnight thundering-herd schedules, with deterministic jitter suggestions.
+- Top-of-hour and midnight thundering-herd schedules, with deterministic jitter suggestions that validate the input and never return a policy violating or higher-frequency schedule.
 - Timezone schedules that hit nonexistent or repeated civil times during DST transitions when IANA timezone data is available.
 
 ## Install for local development
@@ -131,7 +131,7 @@ runs = next_runs(
 )
 ```
 
-During a spring-forward transition, nonexistent local times are skipped. During a fall-back transition, both occurrences of a repeated local time are returned. Audits inspect upcoming transitions and report `PYCRONCAGE_DST_NONEXISTENT` or `PYCRONCAGE_DST_AMBIGUOUS` advisories. If timezone data is unavailable, audit falls back to UTC samples with an explicit warning rather than crashing. Direct `next_runs` calls raise `PYCRONCAGE_TIMEZONE_UNAVAILABLE` for unavailable timezone data.
+During a spring-forward transition, nonexistent local times are skipped. During a fall-back transition, both occurrences of a repeated local time are returned. Audits inspect upcoming transitions and report `PYCRONCAGE_DST_NONEXISTENT` or `PYCRONCAGE_DST_AMBIGUOUS` advisories. When a non-UTC timezone is selected, audits also measure actual UTC fire instants over a forward-looking ten-year analysis window, so transition compression or repeated civil times cannot evade the configured frequency floor or rolling rate caps. If timezone data is unavailable, audit falls back to UTC samples with an explicit warning rather than crashing. Direct `next_runs` calls raise `PYCRONCAGE_TIMEZONE_UNAVAILABLE` for unavailable timezone data.
 
 ## Command line
 

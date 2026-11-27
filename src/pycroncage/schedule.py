@@ -4,6 +4,7 @@ from __future__ import annotations
 import calendar
 import heapq
 from bisect import bisect_left, bisect_right
+from collections import deque
 from datetime import date, datetime, time as datetime_time, timedelta, timezone as utc_timezone
 from functools import lru_cache
 from typing import Iterable, Iterator, NamedTuple, Optional, Tuple, Union
@@ -17,6 +18,9 @@ UTC = utc_timezone.utc
 _GREGORIAN_CYCLE_DAYS = 146097
 _CYCLE_START_YEAR = 2000
 _CYCLE_END_YEAR = 2399
+_TIMEZONE_AUDIT_DAYS = 3650
+_EXACT_TIMEZONE_EVENT_LIMIT = 200000
+_TRANSITION_WINDOW_SECONDS = 172800
 
 
 class _CalendarFacts(NamedTuple):
@@ -52,6 +56,13 @@ class _DayRule(NamedTuple):
 class DstHazard(NamedTuple):
     code: str
     transition_utc: str
+
+
+class _ObservedFrequency(NamedTuple):
+    min_interval_seconds: Optional[int]
+    max_runs_per_hour: int
+    max_runs_per_day: int
+    event_count: int
 
 
 def _cron_dow(day: date) -> int:
@@ -363,7 +374,10 @@ def _coerce_start(start: Optional[datetime]) -> datetime:
         raise CronCageError(CODE["INVALID_START"], "start must be a datetime", field="start")
     if start.tzinfo is None or start.utcoffset() is None:
         return start.replace(tzinfo=UTC)
-    return start.astimezone(UTC)
+    try:
+        return start.astimezone(UTC)
+    except (OverflowError, OSError, ValueError):
+        raise CronCageError(CODE["INVALID_START"], "start cannot be represented inside the supported UTC datetime range", field="start")
 
 
 def _validate_horizon(horizon_days: Optional[int], policy: CronPolicy) -> int:
@@ -380,6 +394,16 @@ def _load_timezone(name: str):
     if any(ord(character) < 0x21 or ord(character) > 0x7E for character in name):
         raise CronCageError(CODE["INVALID_TIMEZONE"], "timezone must contain printable ASCII only", field="timezone")
     if name.startswith("/") or name.endswith("/") or ".." in name or "//" in name:
+        raise CronCageError(CODE["INVALID_TIMEZONE"], "timezone name is not a safe IANA key", field="timezone")
+    for character in name:
+        if not (
+            ("a" <= character <= "z")
+            or ("A" <= character <= "Z")
+            or ("0" <= character <= "9")
+            or character in "/._+-"
+        ):
+            raise CronCageError(CODE["INVALID_TIMEZONE"], "timezone name contains characters outside the IANA key alphabet", field="timezone")
+    if any(part in ("", ".", "..") for part in name.split("/")):
         raise CronCageError(CODE["INVALID_TIMEZONE"], "timezone name is not a safe IANA key", field="timezone")
     upper = name.upper()
     if upper in ("UTC", "Z", "ETC/UTC"):
@@ -400,13 +424,14 @@ def _next_runs_utc(expression: CronExpression, start: datetime, count: int, hori
         raise CronCageError(CODE["UNSUPPORTED_SCHEDULE"], "schedule has no periodic time values")
     results = []
     first_day = start.date()
-    last_day = first_day + timedelta(days=horizon_days - 1)
-    day = first_day
+    first_ordinal = first_day.toordinal()
+    last_ordinal = min(first_ordinal + horizon_days - 1, date.max.toordinal())
     first_day_seconds = start.hour * 3600 + start.minute * 60 + start.second
-    while day <= last_day:
+    for ordinal in range(first_ordinal, last_ordinal + 1):
+        day = date.fromordinal(ordinal)
         if day_matches(expression, day):
             base = datetime.combine(day, datetime_time.min, tzinfo=UTC)
-            index = bisect_right(times, first_day_seconds) if day == first_day else 0
+            index = bisect_right(times, first_day_seconds) if ordinal == first_ordinal else 0
             while index < len(times):
                 candidate = base + timedelta(seconds=times[index])
                 if candidate > start:
@@ -414,7 +439,6 @@ def _next_runs_utc(expression: CronExpression, start: datetime, count: int, hori
                     if len(results) == count:
                         return tuple(results)
                 index += 1
-        day += timedelta(days=1)
     if results:
         return tuple(results)
     raise CronCageError(CODE["NO_RUN_IN_HORIZON"], "cron expression has no fire time inside the bounded horizon")
@@ -422,8 +446,11 @@ def _next_runs_utc(expression: CronExpression, start: datetime, count: int, hori
 
 def _valid_local_instant(naive: datetime, timezone_object, fold: int) -> Optional[datetime]:
     aware = naive.replace(tzinfo=timezone_object, fold=fold)
-    as_utc = aware.astimezone(UTC)
-    roundtrip = as_utc.astimezone(timezone_object)
+    try:
+        as_utc = aware.astimezone(UTC)
+        roundtrip = as_utc.astimezone(timezone_object)
+    except (OverflowError, OSError, ValueError):
+        return None
     if roundtrip.replace(tzinfo=None) != naive:
         return None
     return as_utc
@@ -438,28 +465,40 @@ def _iter_local_fold(expression: CronExpression, day: date, timezone_object, fol
             yield valid
 
 
+def _astimezone_bounded(value: datetime, timezone_object) -> datetime:
+    try:
+        return value.astimezone(timezone_object)
+    except (OverflowError, OSError, ValueError):
+        raise CronCageError(CODE["INVALID_START"], "datetime conversion exceeds the supported local datetime range", field="start")
+
+
+def _iter_timezone_instants(expression: CronExpression, start: datetime, horizon_days: int, timezone_object) -> Iterator[datetime]:
+    start_local = _astimezone_bounded(start, timezone_object)
+    first_ordinal = start_local.date().toordinal()
+    last_ordinal = min(first_ordinal + horizon_days - 1, date.max.toordinal())
+    for ordinal in range(first_ordinal, last_ordinal + 1):
+        day = date.fromordinal(ordinal)
+        if not day_matches(expression, day):
+            continue
+        merged = heapq.merge(
+            _iter_local_fold(expression, day, timezone_object, 0),
+            _iter_local_fold(expression, day, timezone_object, 1),
+        )
+        previous = None
+        for candidate in merged:
+            if previous is not None and candidate == previous:
+                continue
+            previous = candidate
+            if candidate > start:
+                yield candidate
+
+
 def _next_runs_timezone(expression: CronExpression, start: datetime, count: int, horizon_days: int, timezone_object) -> Tuple[datetime, ...]:
-    start_local = start.astimezone(timezone_object)
-    first_day = start_local.date()
-    last_day = first_day + timedelta(days=horizon_days - 1)
-    day = first_day
     results = []
-    while day <= last_day:
-        if day_matches(expression, day):
-            merged = heapq.merge(
-                _iter_local_fold(expression, day, timezone_object, 0),
-                _iter_local_fold(expression, day, timezone_object, 1),
-            )
-            previous = None
-            for candidate in merged:
-                if previous is not None and candidate == previous:
-                    continue
-                previous = candidate
-                if candidate > start:
-                    results.append(candidate)
-                    if len(results) == count:
-                        return tuple(results)
-        day += timedelta(days=1)
+    for candidate in _iter_timezone_instants(expression, start, horizon_days, timezone_object):
+        results.append(candidate)
+        if len(results) == count:
+            return tuple(results)
     if results:
         return tuple(results)
     raise CronCageError(CODE["NO_RUN_IN_HORIZON"], "cron expression has no fire time inside the bounded horizon")
@@ -495,21 +534,155 @@ def next_runs(
 
 
 def _offset_at(timezone_object, instant: datetime):
-    return instant.astimezone(timezone_object).utcoffset()
+    try:
+        return instant.astimezone(timezone_object).utcoffset()
+    except (OverflowError, OSError, ValueError):
+        raise CronCageError(CODE["INVALID_INPUT"], "timezone conversion exceeds the supported datetime range", field="timezone")
 
 
 def _transition_instant(timezone_object, old_instant: datetime, new_instant: datetime):
     old_offset = _offset_at(timezone_object, old_instant)
-    low = int(old_instant.timestamp())
-    high = int(new_instant.timestamp())
+    span = int((new_instant - old_instant).total_seconds())
+    if span <= 1:
+        return new_instant
+    low = 0
+    high = span
     while high - low > 1:
         middle = (low + high) // 2
-        middle_instant = datetime.fromtimestamp(middle, UTC)
+        middle_instant = old_instant + timedelta(seconds=middle)
         if _offset_at(timezone_object, middle_instant) == old_offset:
             low = middle
         else:
             high = middle
-    return datetime.fromtimestamp(high, UTC)
+    return old_instant + timedelta(seconds=high)
+
+
+def _safe_end_instant(start: datetime, days: int) -> datetime:
+    maximum = datetime.max.replace(tzinfo=UTC)
+    remaining = maximum - start
+    span = timedelta(days=days)
+    if span <= remaining:
+        return start + span
+    return maximum
+
+
+def _enumerate_transitions(timezone_object, start: datetime, end: datetime) -> Tuple[datetime, ...]:
+    if end <= start:
+        return tuple()
+    transitions = []
+    step = timedelta(hours=6)
+    previous_time = start
+    previous_offset = _offset_at(timezone_object, previous_time)
+    cursor = start
+    while cursor < end:
+        remaining = end - cursor
+        increment = step if step <= remaining else remaining
+        cursor = cursor + increment
+        current_offset = _offset_at(timezone_object, cursor)
+        if current_offset != previous_offset:
+            transitions.append(_transition_instant(timezone_object, previous_time, cursor))
+        previous_time = cursor
+        previous_offset = current_offset
+    return tuple(transitions)
+
+
+def _measure_instant_stream(instants: Iterable[datetime], event_limit: Optional[int] = None) -> Optional[_ObservedFrequency]:
+    hour_window = timedelta(seconds=3600)
+    day_window = timedelta(seconds=86400)
+    hour_events = deque()
+    day_events = deque()
+    previous = None
+    minimum = None
+    max_hour = 0
+    max_day = 0
+    count = 0
+    for instant in instants:
+        count += 1
+        if event_limit is not None and count > event_limit:
+            return None
+        if previous is not None:
+            gap = int((instant - previous).total_seconds())
+            if minimum is None or gap < minimum:
+                minimum = gap
+        previous = instant
+        while hour_events and instant - hour_events[0] >= hour_window:
+            hour_events.popleft()
+        while day_events and instant - day_events[0] >= day_window:
+            day_events.popleft()
+        hour_events.append(instant)
+        day_events.append(instant)
+        if len(hour_events) > max_hour:
+            max_hour = len(hour_events)
+        if len(day_events) > max_day:
+            max_day = len(day_events)
+    return _ObservedFrequency(minimum, max_hour, max_day, count)
+
+
+def _scan_timezone_exact(expression: CronExpression, start: datetime, timezone_object) -> Optional[_ObservedFrequency]:
+    instants = _iter_timezone_instants(expression, start, _TIMEZONE_AUDIT_DAYS, timezone_object)
+    return _measure_instant_stream(instants, _EXACT_TIMEZONE_EVENT_LIMIT)
+
+
+def _transition_window_events(expression: CronExpression, timezone_object, transition: datetime, start: datetime) -> Tuple[datetime, ...]:
+    center_local = _astimezone_bounded(transition, timezone_object)
+    center_ordinal = center_local.date().toordinal()
+    first_ordinal = max(1, center_ordinal - 3)
+    last_ordinal = min(date.max.toordinal(), center_ordinal + 3)
+    events = set()
+    for ordinal in range(first_ordinal, last_ordinal + 1):
+        day = date.fromordinal(ordinal)
+        if not day_matches(expression, day):
+            continue
+        for fold in (0, 1):
+            for candidate in _iter_local_fold(expression, day, timezone_object, fold):
+                if candidate > start and abs((candidate - transition).total_seconds()) <= _TRANSITION_WINDOW_SECONDS:
+                    events.add(candidate)
+    return tuple(sorted(events))
+
+
+def _scan_timezone_transitions(expression: CronExpression, start: datetime, timezone_object) -> _ObservedFrequency:
+    end = _safe_end_instant(start, _TIMEZONE_AUDIT_DAYS)
+    transitions = _enumerate_transitions(timezone_object, start, end)
+    minimum = None
+    max_hour = 0
+    max_day = 0
+    total = 0
+    for transition in transitions:
+        events = _transition_window_events(expression, timezone_object, transition, start)
+        total += len(events)
+        for left, right in zip(events, events[1:]):
+            gap = int((right - left).total_seconds())
+            if minimum is None or gap < minimum:
+                minimum = gap
+        for window_seconds in (3600, 86400):
+            width = timedelta(seconds=window_seconds)
+            for index, window_start in enumerate(events):
+                try:
+                    window_end = window_start + width
+                except OverflowError:
+                    window_end = datetime.max.replace(tzinfo=UTC)
+                if not (window_start <= transition < window_end):
+                    continue
+                count = bisect_left(events, window_end, index) - index
+                if window_seconds == 3600:
+                    if count > max_hour:
+                        max_hour = count
+                elif count > max_day:
+                    max_day = count
+    return _ObservedFrequency(minimum, max_hour, max_day, total)
+
+
+def _measure_timezone_frequency(expression: CronExpression, start: datetime, timezone_object) -> _ObservedFrequency:
+    civil = _frequency_for_expression(expression)
+    if not civil.reachable:
+        return _ObservedFrequency(None, 0, 0, 0)
+    minimum = civil.min_interval_seconds or 1
+    projected = (_TIMEZONE_AUDIT_DAYS * 86400) // minimum + civil.times_per_day + 2
+    if projected <= _EXACT_TIMEZONE_EVENT_LIMIT:
+        exact = _scan_timezone_exact(expression, start, timezone_object)
+        if exact is not None:
+            return exact
+    return _scan_timezone_transitions(expression, start, timezone_object)
 
 
 def _seconds_since_midnight(value: datetime) -> int:
@@ -519,19 +692,21 @@ def _seconds_since_midnight(value: datetime) -> int:
 def _interval_has_schedule_time(expression: CronExpression, start: datetime, end: datetime, times: Tuple[int, ...]) -> bool:
     if start >= end:
         return False
-    current_day = start.date()
-    final_day = (end - timedelta(seconds=1)).date()
-    while current_day <= final_day:
+    first_ordinal = start.date().toordinal()
+    final_ordinal = (end - timedelta(seconds=1)).date().toordinal()
+    for ordinal in range(first_ordinal, final_ordinal + 1):
+        current_day = date.fromordinal(ordinal)
         day_start = datetime.combine(current_day, datetime_time.min)
-        day_end = day_start + timedelta(days=1)
         low = max(start, day_start)
-        high = min(end, day_end)
+        high = end
+        if ordinal < date.max.toordinal():
+            next_day_start = datetime.combine(date.fromordinal(ordinal + 1), datetime_time.min)
+            high = min(end, next_day_start)
         if low < high and day_matches(expression, current_day):
             low_seconds = int((low - day_start).total_seconds())
             high_seconds = int((high - day_start).total_seconds())
             if bisect_left(times, low_seconds) < bisect_left(times, high_seconds):
                 return True
-        current_day += timedelta(days=1)
     return False
 
 
@@ -548,30 +723,20 @@ def detect_dst_hazards(expression: object, timezone: str, start: Optional[dateti
     if timezone_object is UTC:
         return tuple()
     start_utc = _coerce_start(start)
-    end = start_utc + timedelta(days=days)
+    end = _safe_end_instant(start_utc, days)
     times = _time_values(parsed)
     hazards = []
-    previous_time = start_utc
-    previous_offset = _offset_at(timezone_object, previous_time)
-    cursor = start_utc
-    step = timedelta(hours=6)
-    points = []
-    while cursor < end:
-        cursor = min(cursor + step, end)
-        points.append(cursor)
-    for point in points:
-        current_offset = _offset_at(timezone_object, point)
-        if current_offset != previous_offset:
-            transition = _transition_instant(timezone_object, previous_time, point)
+    for transition in _enumerate_transitions(timezone_object, start_utc, end):
+        try:
             before_local = (transition - timedelta(seconds=1)).astimezone(timezone_object).replace(tzinfo=None)
             after_local = transition.astimezone(timezone_object).replace(tzinfo=None)
-            boundary = before_local + timedelta(seconds=1)
-            if after_local > boundary:
-                if _interval_has_schedule_time(parsed, boundary, after_local, times):
-                    hazards.append(DstHazard(CODE["DST_NONEXISTENT"], transition.isoformat()))
-            elif after_local < boundary:
-                if _interval_has_schedule_time(parsed, after_local, boundary, times):
-                    hazards.append(DstHazard(CODE["DST_AMBIGUOUS"], transition.isoformat()))
-        previous_time = point
-        previous_offset = current_offset
+        except (OverflowError, OSError, ValueError):
+            continue
+        boundary = before_local + timedelta(seconds=1)
+        if after_local > boundary:
+            if _interval_has_schedule_time(parsed, boundary, after_local, times):
+                hazards.append(DstHazard(CODE["DST_NONEXISTENT"], transition.isoformat()))
+        elif after_local < boundary:
+            if _interval_has_schedule_time(parsed, after_local, boundary, times):
+                hazards.append(DstHazard(CODE["DST_AMBIGUOUS"], transition.isoformat()))
     return tuple(hazards)
