@@ -363,6 +363,16 @@ def _parse_field_list(
             parsed = _parse_normal_field(text, name, policy, field_offset)
             normal_values[name] = parsed.values
             canonical[name] = parsed.canonical
+    # Vixie cron looks at the first character: "1-31" is a restricted field although
+    # it holds every day, so "0 0 1-31 * 1" fires daily and not only on Mondays.
+    dom, dow = day_fields["dom"], day_fields["dow"]
+    texts = dict(zip(order, fields))
+    if dom.any and not dow.any and texts["dom"][0] not in "*?":
+        day_fields["dom"] = dom._replace(any=False, canonical="1-31")
+    elif dow.any and not dom.any and texts["dow"][0] not in "*?":
+        day_fields["dow"] = dow._replace(any=False, canonical="0-6")
+    canonical["dom"] = day_fields["dom"].canonical
+    canonical["dow"] = day_fields["dow"].canonical
     canonical_fields = [canonical[name] for name in order]
     normalized = " ".join(canonical_fields)
     seconds = normal_values.get("second", (0,))

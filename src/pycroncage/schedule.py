@@ -640,36 +640,68 @@ def _transition_window_events(expression: CronExpression, timezone_object, trans
     return tuple(sorted(events))
 
 
+def _transition_offsets(expression: CronExpression, timezone_object, transition: datetime, start: datetime) -> Tuple[int, ...]:
+    """Return fire times near a transition as seconds relative to it, sorted.
+
+    The offset changes once in the window, so an instant before the transition is
+    local time minus the old offset and any later one is local time minus the new
+    offset. That avoids one timezone conversion for every scheduled second.
+    """
+
+    second = timedelta(seconds=1)
+    window = timedelta(seconds=_TRANSITION_WINDOW_SECONDS)
+    # Transitions are found from start in whole seconds and keep its microseconds.
+    moment = transition.replace(microsecond=0)
+    margin = window + timedelta(days=2)
+    if moment - datetime.min.replace(tzinfo=UTC) <= margin or datetime.max.replace(tzinfo=UTC) - moment <= margin:
+        simple = False
+    else:
+        old = _offset_at(timezone_object, moment - second)
+        new = _offset_at(timezone_object, moment)
+        quarter = timedelta(hours=6)
+        simple = all(
+            _offset_at(timezone_object, moment - second - quarter * step) == old and _offset_at(timezone_object, moment + quarter * step) == new
+            for step in range(1, 13)
+        )
+    if not simple:
+        events = _transition_window_events(expression, timezone_object, transition, start)
+        return tuple(int((event - moment).total_seconds()) for event in events)
+    naive = moment.replace(tzinfo=None)
+    times = _time_values(expression)
+    earliest = max(-_TRANSITION_WINDOW_SECONDS, int((start - moment) // second) + 1)
+    center = (naive + new).toordinal()
+    before = []
+    after = []
+    for ordinal in range(center - 3, center + 4):
+        day = date.fromordinal(ordinal)
+        if not day_matches(expression, day):
+            continue
+        midnight = datetime.combine(day, datetime_time.min) - naive
+        shift = int((midnight - old).total_seconds())
+        before.extend(shift + value for value in times[bisect_left(times, earliest - shift):bisect_left(times, -shift)])
+        shift = int((midnight - new).total_seconds())
+        after.extend(shift + value for value in times[bisect_left(times, max(0, earliest) - shift):bisect_left(times, _TRANSITION_WINDOW_SECONDS + 1 - shift)])
+    return tuple(before + after)
+
+
 def _scan_timezone_transitions(expression: CronExpression, start: datetime, timezone_object) -> _ObservedFrequency:
     end = _safe_end_instant(start, _TIMEZONE_AUDIT_DAYS)
     transitions = _enumerate_transitions(timezone_object, start, end)
     minimum = None
-    max_hour = 0
-    max_day = 0
+    highest = {3600: 0, 86400: 0}
     total = 0
     for transition in transitions:
-        events = _transition_window_events(expression, timezone_object, transition, start)
+        events = _transition_offsets(expression, timezone_object, transition, start)
         total += len(events)
-        for left, right in zip(events, events[1:]):
-            gap = int((right - left).total_seconds())
-            if minimum is None or gap < minimum:
-                minimum = gap
-        for window_seconds in (3600, 86400):
-            width = timedelta(seconds=window_seconds)
-            for index, window_start in enumerate(events):
-                try:
-                    window_end = window_start + width
-                except OverflowError:
-                    window_end = datetime.max.replace(tzinfo=UTC)
-                if not (window_start <= transition < window_end):
-                    continue
-                count = bisect_left(events, window_end, index) - index
-                if window_seconds == 3600:
-                    if count > max_hour:
-                        max_hour = count
-                elif count > max_day:
-                    max_day = count
-    return _ObservedFrequency(minimum, max_hour, max_day, total)
+        gap = min((right - left for left, right in zip(events, events[1:])), default=None)
+        if gap is not None and (minimum is None or gap < minimum):
+            minimum = gap
+        for width in highest:
+            for index in range(bisect_left(events, 1 - width), bisect_left(events, 1)):
+                count = bisect_left(events, events[index] + width, index) - index
+                if count > highest[width]:
+                    highest[width] = count
+    return _ObservedFrequency(minimum, highest[3600], highest[86400], total)
 
 
 def _measure_timezone_frequency(expression: CronExpression, start: datetime, timezone_object) -> _ObservedFrequency:
