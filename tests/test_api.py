@@ -34,8 +34,8 @@ START = datetime(2027, 1, 1, tzinfo=timezone.utc)
 
 class PublicSurfaceTests(CronCageTestCase):
     def test_version_constants(self):
-        self.assertEqual(pycroncage.__version__, "1.1.1")
-        self.assertEqual(pycroncage.PYCRONCAGE_VERSION, "1.1.1")
+        self.assertEqual(pycroncage.__version__, "1.2.0")
+        self.assertEqual(pycroncage.PYCRONCAGE_VERSION, "1.2.0")
 
     def test_all_exports_exist(self):
         for name in pycroncage.__all__:
