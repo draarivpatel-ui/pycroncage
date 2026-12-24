@@ -114,8 +114,6 @@ def _nth_dow_day(year: int, month: int, dow: int, nth: int) -> Optional[int]:
 
 
 def _dom_matches(expression: CronExpression, value: date) -> bool:
-    if expression.dom_any:
-        return True
     if value.day in expression.dom_values:
         return True
     month_days = calendar.monthrange(value.year, value.month)[1]
@@ -131,8 +129,6 @@ def _dom_matches(expression: CronExpression, value: date) -> bool:
 
 
 def _dow_matches(expression: CronExpression, value: date) -> bool:
-    if expression.dow_any:
-        return True
     dow = _cron_dow(value)
     if dow in expression.dow_values:
         return True
@@ -149,7 +145,12 @@ def _dow_matches(expression: CronExpression, value: date) -> bool:
 
 
 def day_matches(expression: CronExpression, value: date) -> bool:
-    """Evaluate Vixie day of month plus day of week union semantics."""
+    """Evaluate Vixie day of month plus day of week semantics.
+
+    The union rule applies only when both day fields are restricted. A field
+    that starts with a star is unrestricted even when a step narrows it, and
+    then the day match is an intersection of both fields.
+    """
 
     if expression.reboot or value.month not in expression.months:
         return False
@@ -178,49 +179,43 @@ def _cron_to_python_weekday(dow: int) -> int:
 
 def _fast_day_matches(rule: _DayRule, month_days: int, day_number: int, first_cron_dow: int) -> bool:
     cron_dow = (first_cron_dow + day_number - 1) % 7
-    if rule.dom_any:
+    first_python = _cron_to_python_weekday(first_cron_dow)
+    dom_match = day_number in rule.dom_values
+    if not dom_match and rule.dom_last and day_number == month_days:
         dom_match = True
-    else:
-        dom_match = day_number in rule.dom_values
-        first_python = _cron_to_python_weekday(first_cron_dow)
-        if not dom_match and rule.dom_last and day_number == month_days:
-            dom_match = True
-        if not dom_match and rule.dom_last_weekday:
-            last_python = (first_python + month_days - 1) % 7
-            weekend_backup = 0 if last_python < 5 else last_python - 4
-            dom_match = day_number == month_days - weekend_backup
-        if not dom_match and rule.dom_nearest_weekdays:
-            for wanted in rule.dom_nearest_weekdays:
-                if wanted > month_days:
-                    continue
-                wanted_python = (first_python + wanted - 1) % 7
-                if wanted_python < 5:
-                    nearest = wanted
-                elif wanted_python == 5:
-                    nearest = wanted + 2 if wanted == 1 else wanted - 1
-                else:
-                    nearest = wanted - 2 if wanted == month_days else wanted + 1
-                if day_number == nearest:
-                    dom_match = True
-                    break
-    if rule.dow_any:
-        dow_match = True
-    else:
-        dow_match = cron_dow in rule.dow_values
-        if not dow_match and rule.dow_last_values:
-            last_cron = (first_cron_dow + month_days - 1) % 7
-            for wanted in rule.dow_last_values:
-                backup = (last_cron - wanted + 7) % 7
-                if cron_dow == wanted and day_number == month_days - backup:
-                    dow_match = True
-                    break
-        if not dow_match and rule.dow_nth_values:
-            for wanted, nth in rule.dow_nth_values:
-                first_occurrence = 1 + ((wanted - first_cron_dow) + 7) % 7
-                nth_day = first_occurrence + (nth - 1) * 7
-                if cron_dow == wanted and nth_day <= month_days and day_number == nth_day:
-                    dow_match = True
-                    break
+    if not dom_match and rule.dom_last_weekday:
+        last_python = (first_python + month_days - 1) % 7
+        weekend_backup = 0 if last_python < 5 else last_python - 4
+        dom_match = day_number == month_days - weekend_backup
+    if not dom_match and rule.dom_nearest_weekdays:
+        for wanted in rule.dom_nearest_weekdays:
+            if wanted > month_days:
+                continue
+            wanted_python = (first_python + wanted - 1) % 7
+            if wanted_python < 5:
+                nearest = wanted
+            elif wanted_python == 5:
+                nearest = wanted + 2 if wanted == 1 else wanted - 1
+            else:
+                nearest = wanted - 2 if wanted == month_days else wanted + 1
+            if day_number == nearest:
+                dom_match = True
+                break
+    dow_match = cron_dow in rule.dow_values
+    if not dow_match and rule.dow_last_values:
+        last_cron = (first_cron_dow + month_days - 1) % 7
+        for wanted in rule.dow_last_values:
+            backup = (last_cron - wanted + 7) % 7
+            if cron_dow == wanted and day_number == month_days - backup:
+                dow_match = True
+                break
+    if not dow_match and rule.dow_nth_values:
+        for wanted, nth in rule.dow_nth_values:
+            first_occurrence = 1 + ((wanted - first_cron_dow) + 7) % 7
+            nth_day = first_occurrence + (nth - 1) * 7
+            if cron_dow == wanted and nth_day <= month_days and day_number == nth_day:
+                dow_match = True
+                break
     if rule.dom_restricted and rule.dow_restricted:
         return dom_match or dow_match
     return dom_match and dow_match
@@ -230,7 +225,9 @@ def _fast_day_matches(rule: _DayRule, month_days: int, day_number: int, first_cr
 def _calendar_facts_for_rule(rule: _DayRule) -> _CalendarFacts:
     if rule.reboot or not rule.months:
         return _CalendarFacts(0, None, False)
-    if len(rule.months) == 12 and rule.dom_any and rule.dow_any:
+    dom_full = len(rule.dom_values) == 31
+    dow_full = len(rule.dow_values) == 7
+    if len(rule.months) == 12 and ((dom_full and dow_full) or (rule.dom_restricted and rule.dow_restricted and (dom_full or dow_full))):
         return _CalendarFacts(_GREGORIAN_CYCLE_DAYS, 1, True)
     first = None
     previous = None
