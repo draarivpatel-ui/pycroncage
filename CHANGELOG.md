@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Stepped day fields such as `*/2` now follow cron unrestricted-star semantics for the day of month and day of week rule: because the field starts with a star it is unrestricted, so the day match is an intersection and not a union. Before this change `0 0 */2 * 1` was evaluated as firing on every odd-numbered day and every Monday, while cron only fires on Mondays that fall on odd-numbered days. Canonical forms now keep the stepped star shape so normalization round trips keep the same meaning.
+- For the Quartz sign `?`, `dom_values` and `dow_values` now hold every day, as they do for `*`. They were empty before.
+
 ## 1.1.1 - 2026-12-24
 
 - Corrected the README installation instructions for the published package.

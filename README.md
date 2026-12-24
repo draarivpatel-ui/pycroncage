@@ -83,7 +83,7 @@ Quartz modifiers are never silently accepted. When `allow_quartz` is enabled, py
 
 ## Day-of-month and day-of-week union
 
-When both day fields are restricted, pycroncage uses the Vixie union rule: a date matches when either field matches. This is intentional and is flagged with `PYCRONCAGE_DOM_DOW_UNION` because many users expect intersection semantics. If either field is unrestricted, the restricted field alone decides. As in Vixie cron, a day field that lists every day without a leading `*` stays restricted, so `0 0 1-31 * 1` runs every day and `0 0 * * 1` only on Mondays. One difference remains: a step such as `*/2` counts as restricted here, so `0 0 */2 * 1` matches odd days and every Monday, while Vixie cron runs it only on Mondays that fall on an odd day.
+When both day fields are restricted, pycroncage uses the Vixie union rule: a date matches when either field matches. This is intentional and is flagged with `PYCRONCAGE_DOM_DOW_UNION` because many users expect intersection semantics. As in Vixie cron, restriction is decided by the first character of the field: any field that starts with `*`, including a step such as `*/2`, is unrestricted for the union rule, so `0 0 */2 * 1` fires only on Mondays that fall on an odd-numbered day, while `0 0 1-31 * 1` still runs every day because `1-31` is restricted even though it covers every day.
 
 ## Frequency model
 

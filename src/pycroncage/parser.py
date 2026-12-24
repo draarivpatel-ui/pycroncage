@@ -275,7 +275,10 @@ def _parse_quartz_field(text: str, field: str, policy: CronPolicy, offset: int) 
     if "," in upper or "/" in upper or "-" in upper:
         raise _fail(CODE["INVALID_FIELD"], "Quartz modifiers cannot be mixed into lists, steps, or ranges", field, offset)
     if upper == "?":
-        return _DayField(True, tuple(), False, False, tuple(), tuple(), tuple(), "*", ("question",))
+        q_minimum, q_maximum, _q_names = _FIELD_SPECS[field]
+        q_full_maximum = 6 if field == "dow" else q_maximum
+        q_values = tuple(range(q_minimum, q_full_maximum + 1))
+        return _DayField(True, q_values, False, False, tuple(), tuple(), tuple(), "*", ("question",))
     if field == "dom":
         if upper == "L":
             return _DayField(False, tuple(), True, False, tuple(), tuple(), tuple(), "L", ("last-dom",))
@@ -309,8 +312,27 @@ def _parse_day_field(text: str, field: str, policy: CronPolicy, offset: int) -> 
     normal = _parse_normal_field(text, field, policy, offset)
     minimum, maximum, _names = _FIELD_SPECS[field]
     full_maximum = 6 if field == "dow" else maximum
-    is_any = normal.values == tuple(range(minimum, full_maximum + 1))
-    return _DayField(is_any, normal.values, False, False, tuple(), tuple(), tuple(), normal.canonical, tuple())
+    full_range = tuple(range(minimum, full_maximum + 1))
+    is_any = normal.values == full_range
+    canonical = normal.canonical
+    # Vixie cron decides the day of month and day of week union from the first
+    # field character, so the canonical form must preserve whether the field
+    # started with '*': a stepped star field keeps its step form and a full
+    # range written without a star keeps its restricted shape.
+    if text[0] == "*":
+        if is_any:
+            canonical = "*"
+        else:
+            first_item = text.split(",")[0]
+            step = int(first_item.split("/", 1)[1], 10)
+            star_values = set(full_range[::step])
+            extras = [value for value in normal.values if value not in star_values]
+            canonical = "*/" + str(step)
+            if extras:
+                canonical += "," + _render_values(extras, field)
+    elif is_any:
+        canonical = "1-31" if field == "dom" else "0-6"
+    return _DayField(is_any, normal.values, False, False, tuple(), tuple(), tuple(), canonical, tuple())
 
 
 def _empty_reboot(original: str) -> CronExpression:
@@ -363,14 +385,25 @@ def _parse_field_list(
             parsed = _parse_normal_field(text, name, policy, field_offset)
             normal_values[name] = parsed.values
             canonical[name] = parsed.canonical
-    # Vixie cron looks at the first character: "1-31" is a restricted field although
-    # it holds every day, so "0 0 1-31 * 1" fires daily and not only on Mondays.
-    dom, dow = day_fields["dom"], day_fields["dow"]
+    # Vixie cron looks at the first character of each day field: any field that
+    # starts with '*' (or the Quartz '?' wildcard) is unrestricted for the day of
+    # month and day of week union even when a step narrows its values, while
+    # "1-31" stays restricted although it covers every day. Because of that
+    # "0 0 1-31 * 1" fires daily but "0 0 */2 * 1" only fires on matching days
+    # that are also Mondays.
     texts = dict(zip(order, fields))
-    if dom.any and not dow.any and texts["dom"][0] not in "*?":
-        day_fields["dom"] = dom._replace(any=False, canonical="1-31")
-    elif dow.any and not dom.any and texts["dow"][0] not in "*?":
-        day_fields["dow"] = dow._replace(any=False, canonical="0-6")
+    for name in ("dom", "dow"):
+        day_fields[name] = day_fields[name]._replace(any=texts[name][0] in "*?")
+    # A full coverage field written without a star, such as "1-31", can still
+    # collapse to '*' in the canonical form when the other day field is itself
+    # unrestricted: the intersection rule then applies either way, so the
+    # restricted shape no longer changes the meaning.
+    dom_field = day_fields["dom"]
+    dow_field = day_fields["dow"]
+    if dom_field.canonical == "1-31" and (dow_field.any or len(dow_field.values) == 7):
+        day_fields["dom"] = dom_field._replace(canonical="*")
+    if dow_field.canonical == "0-6" and (dom_field.any or len(dom_field.values) == 31):
+        day_fields["dow"] = dow_field._replace(canonical="*")
     canonical["dom"] = day_fields["dom"].canonical
     canonical["dow"] = day_fields["dow"].canonical
     canonical_fields = [canonical[name] for name in order]
