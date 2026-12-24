@@ -2,8 +2,11 @@
 """Verify pycroncage wheel and source distribution contents."""
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import List
@@ -83,6 +86,33 @@ def _check_sdist(path: Path, errors: List[str]) -> None:
                     _fail(errors, "sdist declares a runtime dependency")
 
 
+def _smoke_wheel(wheel: Path, errors: List[str]) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        env = Path(tmp) / "venv"
+        scripts = env / ("Scripts" if os.name == "nt" else "bin")
+        suffix = ".exe" if os.name == "nt" else ""
+        python = str(scripts / ("python" + suffix))
+        cli = str(scripts / ("pycroncage" + suffix))
+        commands = [
+            [sys.executable, "-I", "-m", "venv", str(env)],
+            [python, "-I", "-m", "pip", "--isolated", "install", "--no-index", "--no-deps", str(wheel.resolve())],
+            [cli, "--version"],
+            [cli, "normalize", "0 0 * * 7", "--policy", "high_freq"],
+        ]
+        clean_env = os.environ.copy()
+        clean_env.pop("PYTHONPATH", None)
+        clean_env.pop("PYTHONHOME", None)
+        for command in commands:
+            try:
+                subprocess.run(command, cwd=tmp, env=clean_env, check=True)
+            except subprocess.CalledProcessError as exc:
+                _fail(errors, f"{command!r} exited with status {exc.returncode}")
+                return
+            except OSError as exc:
+                _fail(errors, f"could not run {command!r}: {exc}")
+                return
+
+
 def check_dist(dist: Path) -> List[str]:
     errors: List[str] = []
     if not dist.is_dir():
@@ -97,6 +127,8 @@ def check_dist(dist: Path) -> List[str]:
         _check_wheel(wheels[0], errors)
     if sdists:
         _check_sdist(sdists[0], errors)
+    if not errors:
+        _smoke_wheel(wheels[0], errors)
     return errors
 
 
