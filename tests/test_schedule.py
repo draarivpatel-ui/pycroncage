@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import unittest
+from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 
 from helpers import CronCageTestCase
 from pycroncage import HIGH_FREQ_POLICY, SAAS_POLICY, CronCageError, audit_cron, day_matches, detect_dst_hazards, estimate_frequency, next_runs, parse_cron
+
+from pycroncage.schedule import _DayRule, _fast_day_matches
 
 POLICY = HIGH_FREQ_POLICY
 UTC = timezone.utc
@@ -14,6 +17,30 @@ UTC = timezone.utc
 def _add_test(cls, name, function):
     setattr(cls, name, function)
     function.__name__ = name
+
+
+class QuartzDayMatrix(CronCageTestCase):
+    def test_calendar_analysis_matches_next_run_day_rules(self):
+        # For example, 1W on a Saturday must move to Monday, not the previous month.
+        dom = ["L", "LW"] + [f"{day}W" for day in range(1, 32)]
+        dow = [f"{day}L" for day in range(7)]
+        dow.extend(f"{day}#{nth}" for day in range(7) for nth in range(1, 6))
+        schedules = [f"0 0 {modifier} * ?" for modifier in dom]
+        schedules.extend(f"0 0 ? * {modifier}" for modifier in dow)
+        for schedule in schedules:
+            expression = parse_cron(schedule, policy=POLICY)
+            rule = _DayRule(*(getattr(expression, field) for field in _DayRule._fields))
+            for year in (2027, 2028, 2096, 2100):
+                for month in range(1, 13):
+                    first, days = monthrange(year, month)
+                    first_cron_dow = (first + 1) % 7
+                    for day in range(1, days + 1):
+                        current = date(year, month, day)
+                        self.assertEqual(
+                            day_matches(expression, current),
+                            _fast_day_matches(rule, days, day, first_cron_dow),
+                            (schedule, current),
+                        )
 
 
 class DailyNextRunMatrix(CronCageTestCase):
