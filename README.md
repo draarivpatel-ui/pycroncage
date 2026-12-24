@@ -1,6 +1,6 @@
 # pycroncage
 
-`pycroncage` is a production-grade, zero-dependency Python cron expression security firewall, frequency limiter, and deterministic next-run validator. It is designed for multi-tenant SaaS schedulers, Celery, Airflow, APScheduler, webhook driven schedules, AI agent recurring tasks, and CI systems that accept cron syntax from less trusted callers.
+`pycroncage` is a zero-dependency Python cron expression security firewall, frequency limiter, and deterministic next-run validator. It is designed for multi-tenant SaaS schedulers, Celery, Airflow, APScheduler, webhook driven schedules, AI agent recurring tasks, and CI systems that accept cron syntax from less trusted callers.
 
 The library defends against runaway job storms and frequency denial of service (CWE-400), crontab line and command injection (CWE-78 and CWE-93), impossible dates that can make naive schedulers loop forever, and dialect confusion among five-field Vixie cron, six-field cron with seconds, Quartz modifiers, and `@reboot`.
 
@@ -20,17 +20,13 @@ Python 3.9 through 3.13 are supported. There are no runtime dependencies.
 - Top-of-hour and midnight thundering-herd schedules, with deterministic jitter suggestions that validate the input and never return a policy violating or higher-frequency schedule.
 - Timezone schedules that hit nonexistent or repeated civil times during DST transitions when IANA timezone data is available.
 
-## Install for local development
+## Install
 
-```console
-python3 -m pip install .
+```bash
+python3 -m pip install pycroncage
 ```
 
-For direct source-tree use:
-
-```console
-PYTHONPATH=src python3 -m unittest discover -s tests
-```
+For a source checkout, use `python3 -m pip install .`.
 
 ## Quick start
 
