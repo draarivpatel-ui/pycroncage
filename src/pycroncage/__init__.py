@@ -1,7 +1,7 @@
 """pycroncage: zero dependency cron security, frequency analysis, and deterministic scheduling."""
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 PYCRONCAGE_VERSION = __version__
 
 from .auditor import audit_cron, is_safe_cron, suggest_jittered_cron, validate_cron

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- A day field that lists every day without a leading `*`, such as `1-31`, stays restricted when the other day field is restricted too. `0 0 1-31 * 1` is reported as daily, as Vixie cron runs it.
+- Seconds schedules with a time zone are audited much faster.
+
 ## 1.0.0
 
 Initial production release.
