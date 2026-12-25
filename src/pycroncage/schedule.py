@@ -538,6 +538,9 @@ def _offset_at(timezone_object, instant: datetime):
 
 
 def _transition_instant(timezone_object, old_instant: datetime, new_instant: datetime):
+    # IANA transitions occur on whole seconds, independent of the scan start.
+    old_instant = old_instant.replace(microsecond=0)
+    new_instant = new_instant.replace(microsecond=0)
     old_offset = _offset_at(timezone_object, old_instant)
     span = int((new_instant - old_instant).total_seconds())
     if span <= 1:
@@ -647,7 +650,6 @@ def _transition_offsets(expression: CronExpression, timezone_object, transition:
 
     second = timedelta(seconds=1)
     window = timedelta(seconds=_TRANSITION_WINDOW_SECONDS)
-    # Transitions are found from start in whole seconds and keep its microseconds.
     moment = transition.replace(microsecond=0)
     margin = window + timedelta(days=2)
     if moment - datetime.min.replace(tzinfo=UTC) <= margin or datetime.max.replace(tzinfo=UTC) - moment <= margin:
