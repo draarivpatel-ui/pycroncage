@@ -345,6 +345,11 @@ class TimezoneTests(CronCageTestCase):
         runs = next_runs("30 1 * * *", 2, datetime(2026, 10, 31, 12, 0, tzinfo=UTC), policy=POLICY, timezone="America/New_York")
         self.assertEqual(runs, (datetime(2026, 11, 1, 5, 30, tzinfo=UTC), datetime(2026, 11, 1, 6, 30, tzinfo=UTC)))
 
+    def test_transition_timestamp_does_not_inherit_start_microseconds(self):
+        start = datetime(2026, 3, 7, 12, microsecond=500000, tzinfo=UTC)
+        hazards = detect_dst_hazards("30 2 * * *", "America/New_York", start, days=2, policy=POLICY)
+        self.assertEqual([item.transition_utc for item in hazards], ["2026-03-08T07:00:00+00:00"])
+
     def test_dst_nonexistent_advisory(self):
         hazards = detect_dst_hazards("30 2 * * *", "America/New_York", datetime(2026, 1, 1, tzinfo=UTC), policy=POLICY)
         self.assertIn("PYCRONCAGE_DST_NONEXISTENT", [item.code for item in hazards])

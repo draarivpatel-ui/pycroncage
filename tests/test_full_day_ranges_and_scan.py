@@ -43,7 +43,6 @@ class FullDayRangeTests(unittest.TestCase):
                     slow = schedule._transition_window_events(expression, zone, transition, start)
                     fast = schedule._transition_offsets(expression, zone, transition, start)
                     whole = transition.replace(microsecond=0)
-                    # The outermost second depends on the microseconds of start.
                     edge = timedelta(seconds=172800)
                     self.assertEqual([whole + timedelta(seconds=value) for value in fast if abs(value) < 172800],
                                      [event for event in slow if abs(event - whole) < edge], (name, text))
