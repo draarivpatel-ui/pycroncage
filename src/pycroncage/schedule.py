@@ -716,10 +716,6 @@ def _measure_timezone_frequency(expression: CronExpression, start: datetime, tim
     return _scan_timezone_transitions(expression, start, timezone_object)
 
 
-def _seconds_since_midnight(value: datetime) -> int:
-    return value.hour * 3600 + value.minute * 60 + value.second
-
-
 def _interval_has_schedule_time(expression: CronExpression, start: datetime, end: datetime, times: Tuple[int, ...]) -> bool:
     if start >= end:
         return False
