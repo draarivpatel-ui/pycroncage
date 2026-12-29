@@ -7,8 +7,8 @@ construction time so caller owned mutable objects cannot leak into a result.
 """
 from __future__ import annotations
 
-from collections import namedtuple
-from typing import Any, Iterable, Optional, Tuple
+from datetime import datetime
+from typing import Any, Iterable, NamedTuple, Optional, Tuple
 
 from .errors import CODE, CronCageError
 
@@ -28,25 +28,21 @@ _POLICY_FIELDS = (
     "horizon_days",
 )
 
-_CronPolicyBase = namedtuple(
-    "CronPolicyBase",
-    _POLICY_FIELDS,
-    defaults=(
-        False,
-        False,
-        False,
-        False,
-        300,
-        12,
-        288,
-        256,
-        96,
-        32,
-        32,
-        128,
-        3650,
-    ),
-)
+
+class _CronPolicyBase(NamedTuple):
+    allow_seconds: bool = False
+    allow_quartz: bool = False
+    allow_reboot: bool = False
+    allow_wraparound_ranges: bool = False
+    min_interval_seconds: int = 300
+    max_runs_per_hour: int = 12
+    max_runs_per_day: int = 288
+    max_expression_length: int = 256
+    max_field_length: int = 96
+    max_list_items: int = 32
+    max_findings: int = 32
+    max_next_runs: int = 128
+    horizon_days: int = 3650
 
 
 def _invalid_policy(message: str, field: Optional[str] = None) -> CronCageError:
@@ -154,7 +150,12 @@ class CronPolicy(_CronPolicyBase):
         return CronPolicy(**values)
 
 
-_CronFindingBase = namedtuple("CronFindingBase", ("severity", "code", "message", "field", "offset"), defaults=(None, None))
+class _CronFindingBase(NamedTuple):
+    severity: str
+    code: str
+    message: str
+    field: Optional[str] = None
+    offset: Optional[int] = None
 
 
 class CronFinding(_CronFindingBase):
@@ -183,17 +184,13 @@ class CronFinding(_CronFindingBase):
         return _validated_replace(self, ("severity", "code", "message", "field", "offset"), CronFinding, changes)
 
 
-_FrequencyBase = namedtuple(
-    "FrequencyEstimateBase",
-    (
-        "min_interval_seconds",
-        "max_runs_per_hour",
-        "max_runs_per_day",
-        "times_per_day",
-        "valid_date_count",
-        "reachable",
-    ),
-)
+class _FrequencyBase(NamedTuple):
+    min_interval_seconds: Optional[int]
+    max_runs_per_hour: int
+    max_runs_per_day: int
+    times_per_day: int
+    valid_date_count: int
+    reachable: bool
 
 
 class FrequencyEstimate(_FrequencyBase):
@@ -268,7 +265,28 @@ _EXPRESSION_FIELDS = (
     "quartz_features",
 )
 
-_CronExpressionBase = namedtuple("CronExpressionBase", _EXPRESSION_FIELDS)
+
+class _CronExpressionBase(NamedTuple):
+    original: str
+    normalized: str
+    field_count: int
+    has_seconds: bool
+    macro: Optional[str]
+    reboot: bool
+    seconds: Tuple[int, ...]
+    minutes: Tuple[int, ...]
+    hours: Tuple[int, ...]
+    months: Tuple[int, ...]
+    dom_any: bool
+    dom_values: Tuple[int, ...]
+    dom_last: bool
+    dom_last_weekday: bool
+    dom_nearest_weekdays: Tuple[int, ...]
+    dow_any: bool
+    dow_values: Tuple[int, ...]
+    dow_last_values: Tuple[int, ...]
+    dow_nth_values: Tuple[Tuple[int, int], ...]
+    quartz_features: Tuple[str, ...]
 
 
 def _tuple_of_ints(name: str, value: Iterable[int], minimum: int, maximum: int) -> Tuple[int, ...]:
@@ -403,10 +421,13 @@ class CronExpression(_CronExpressionBase):
         return not self.dow_any
 
 
-_AuditBase = namedtuple(
-    "CronAuditResultBase",
-    ("expression", "valid", "findings", "frequency", "timezone", "next_runs"),
-)
+class _AuditBase(NamedTuple):
+    expression: str
+    valid: bool
+    findings: Tuple[CronFinding, ...]
+    frequency: Optional[FrequencyEstimate]
+    timezone: str
+    next_runs: Tuple[datetime, ...]
 
 
 class CronAuditResult(_AuditBase):
@@ -414,7 +435,7 @@ class CronAuditResult(_AuditBase):
 
     __slots__ = ()
 
-    def __new__(cls, expression: str, valid: bool, findings: Iterable[CronFinding], frequency: Optional[FrequencyEstimate], timezone: str, next_runs: Iterable[Any]) -> "CronAuditResult":
+    def __new__(cls, expression: str, valid: bool, findings: Iterable[CronFinding], frequency: Optional[FrequencyEstimate], timezone: str, next_runs: Iterable[datetime]) -> "CronAuditResult":
         if type(expression) is not str:
             raise _invalid_policy("result expression must be a string", "expression")
         if type(valid) is not bool:

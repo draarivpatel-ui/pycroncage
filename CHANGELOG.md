@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The fields of the result objects have types, so `mypy --strict` can check code that reads `result.valid`. Before, every field was `Any`.
+
 ## 1.2.1 - 2026-12-29
 
 - A change to or from daylight saving time is reported at its exact second. When the scan started with a fraction of a second, that fraction was added to the time of the change.

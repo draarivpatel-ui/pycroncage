@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import array
+import typing
 import unittest
 from datetime import datetime, timezone
 
@@ -33,6 +34,18 @@ START = datetime(2027, 1, 1, tzinfo=timezone.utc)
 
 
 class PublicSurfaceTests(CronCageTestCase):
+    def test_field_defaults_are_the_constructor_defaults(self):
+        self.assertEqual(CronPolicy._field_defaults, CronPolicy()._asdict())
+        self.assertEqual(CronFinding._field_defaults, {"field": None, "offset": None})
+
+    def test_result_fields_have_types(self):
+        for name in ("CronAuditResult", "CronExpression", "CronFinding", "CronPolicy", "FrequencyEstimate"):
+            model = getattr(pycroncage, name)
+            hints = typing.get_type_hints(model)
+            for field in model._fields:
+                self.assertIn(field, hints, name)
+                self.assertIsNot(hints[field], typing.Any, name + "." + field)
+
     def test_version_constants(self):
         self.assertEqual(pycroncage.__version__, "1.2.1")
         self.assertEqual(pycroncage.PYCRONCAGE_VERSION, "1.2.1")
