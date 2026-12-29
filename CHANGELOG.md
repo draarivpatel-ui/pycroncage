@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Public result objects now carry field type annotations so mypy strict mode can check code that reads them. Before this change their fields were untyped tuples and mypy reported every field access as Any.
+- The fields of the result objects have types, so `mypy --strict` can check code that reads `result.valid`. Before, every field was `Any`.
 
 ## 1.2.1 - 2026-12-29
 

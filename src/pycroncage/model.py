@@ -7,6 +7,7 @@ construction time so caller owned mutable objects cannot leak into a result.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Iterable, NamedTuple, Optional, Tuple
 
 from .errors import CODE, CronCageError
@@ -26,6 +27,7 @@ _POLICY_FIELDS = (
     "max_next_runs",
     "horizon_days",
 )
+
 
 class _CronPolicyBase(NamedTuple):
     allow_seconds: bool
@@ -263,6 +265,7 @@ _EXPRESSION_FIELDS = (
     "quartz_features",
 )
 
+
 class _CronExpressionBase(NamedTuple):
     original: str
     normalized: str
@@ -424,7 +427,7 @@ class _AuditBase(NamedTuple):
     findings: Tuple[CronFinding, ...]
     frequency: Optional[FrequencyEstimate]
     timezone: str
-    next_runs: Tuple[Any, ...]
+    next_runs: Tuple[datetime, ...]
 
 
 class CronAuditResult(_AuditBase):
