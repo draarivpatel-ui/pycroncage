@@ -30,19 +30,19 @@ _POLICY_FIELDS = (
 
 
 class _CronPolicyBase(NamedTuple):
-    allow_seconds: bool
-    allow_quartz: bool
-    allow_reboot: bool
-    allow_wraparound_ranges: bool
-    min_interval_seconds: int
-    max_runs_per_hour: int
-    max_runs_per_day: int
-    max_expression_length: int
-    max_field_length: int
-    max_list_items: int
-    max_findings: int
-    max_next_runs: int
-    horizon_days: int
+    allow_seconds: bool = False
+    allow_quartz: bool = False
+    allow_reboot: bool = False
+    allow_wraparound_ranges: bool = False
+    min_interval_seconds: int = 300
+    max_runs_per_hour: int = 12
+    max_runs_per_day: int = 288
+    max_expression_length: int = 256
+    max_field_length: int = 96
+    max_list_items: int = 32
+    max_findings: int = 32
+    max_next_runs: int = 128
+    horizon_days: int = 3650
 
 
 def _invalid_policy(message: str, field: Optional[str] = None) -> CronCageError:
@@ -154,8 +154,8 @@ class _CronFindingBase(NamedTuple):
     severity: str
     code: str
     message: str
-    field: Optional[str]
-    offset: Optional[int]
+    field: Optional[str] = None
+    offset: Optional[int] = None
 
 
 class CronFinding(_CronFindingBase):
@@ -435,7 +435,7 @@ class CronAuditResult(_AuditBase):
 
     __slots__ = ()
 
-    def __new__(cls, expression: str, valid: bool, findings: Iterable[CronFinding], frequency: Optional[FrequencyEstimate], timezone: str, next_runs: Iterable[Any]) -> "CronAuditResult":
+    def __new__(cls, expression: str, valid: bool, findings: Iterable[CronFinding], frequency: Optional[FrequencyEstimate], timezone: str, next_runs: Iterable[datetime]) -> "CronAuditResult":
         if type(expression) is not str:
             raise _invalid_policy("result expression must be a string", "expression")
         if type(valid) is not bool:

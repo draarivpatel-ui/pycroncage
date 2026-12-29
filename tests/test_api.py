@@ -34,6 +34,10 @@ START = datetime(2027, 1, 1, tzinfo=timezone.utc)
 
 
 class PublicSurfaceTests(CronCageTestCase):
+    def test_field_defaults_are_the_constructor_defaults(self):
+        self.assertEqual(CronPolicy._field_defaults, CronPolicy()._asdict())
+        self.assertEqual(CronFinding._field_defaults, {"field": None, "offset": None})
+
     def test_result_fields_have_types(self):
         for name in ("CronAuditResult", "CronExpression", "CronFinding", "CronPolicy", "FrequencyEstimate"):
             model = getattr(pycroncage, name)
