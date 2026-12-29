@@ -1,6 +1,9 @@
 """pycroncage: zero dependency cron security, frequency analysis, and deterministic scheduling."""
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Tuple
+
 __version__ = "1.2.1"
 PYCRONCAGE_VERSION = __version__
 
@@ -38,7 +41,7 @@ class CronCage:
     def frequency(self, expression) -> FrequencyEstimate:
         return estimate_frequency(expression, policy=self.policy)
 
-    def next(self, expression, count=1, start=None, **options):
+    def next(self, expression, count=1, start=None, **options) -> Tuple[datetime, ...]:
         return next_runs(expression, count=count, start=start, policy=self.policy, **options)
 
     def jitter(self, expression, seed) -> str:
