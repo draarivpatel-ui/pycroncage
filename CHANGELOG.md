@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Public result objects now carry field type annotations so mypy strict mode can check code that reads them. Before this change their fields were untyped tuples and mypy reported every field access as Any.
+
 ## 1.2.1 - 2026-12-29
 
 - A change to or from daylight saving time is reported at its exact second. When the scan started with a fraction of a second, that fraction was added to the time of the change.
