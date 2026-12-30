@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- CLI output uses LF line endings on Windows as it does on other systems, so machine-readable output is byte-for-byte consistent.
 - The fields of the result objects have types, so `mypy --strict` can check code that reads `result.valid`. Before, every field was `Any`.
 
 ## 1.2.1 - 2026-12-29
