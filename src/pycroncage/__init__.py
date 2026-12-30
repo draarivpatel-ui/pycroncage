@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Tuple
 
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 PYCRONCAGE_VERSION = __version__
 
 from .auditor import audit_cron, is_safe_cron, suggest_jittered_cron, validate_cron

@@ -14,7 +14,7 @@ class CliBasicTests(CronCageTestCase):
     def test_version(self):
         proc = run_cli("--version")
         self.assertEqual(proc.returncode, 0)
-        self.assertEqual(proc.stdout, b"pycroncage 1.2.1\n")
+        self.assertEqual(proc.stdout, b"pycroncage 1.2.2\n")
         self.assertEqual(proc.stderr, b"")
 
     def test_no_command_usage_error(self):

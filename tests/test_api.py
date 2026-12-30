@@ -47,8 +47,8 @@ class PublicSurfaceTests(CronCageTestCase):
                 self.assertIsNot(hints[field], typing.Any, name + "." + field)
 
     def test_version_constants(self):
-        self.assertEqual(pycroncage.__version__, "1.2.1")
-        self.assertEqual(pycroncage.PYCRONCAGE_VERSION, "1.2.1")
+        self.assertEqual(pycroncage.__version__, "1.2.2")
+        self.assertEqual(pycroncage.PYCRONCAGE_VERSION, "1.2.2")
 
     def test_all_exports_exist(self):
         for name in pycroncage.__all__:
