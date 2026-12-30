@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.15t"]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +37,50 @@ jobs:
           PYTHONPATH=src python3 -m pycroncage jitter '0 * * * *' --policy high_freq --seed tenant-a
           PYTHONPATH=src python3 -m pycroncage --version
           if PYTHONPATH=src python3 -m pycroncage audit '* * * * *' --policy strict --json; then
+            echo 'runaway cron unexpectedly passed' >&2
+            exit 1
+          else
+            code=$?
+            if [ "$code" -ne 1 ]; then
+              echo "expected audit exit 1, got $code" >&2
+              exit 1
+            fi
+          fi
+
+
+  windows:
+    name: Windows Python ${{ matrix.python-version }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      PYTHONPATH: src
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.15", "3.15t"]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: python -m unittest discover -s tests
+      - name: Run CLI smoke tests
+        run: |
+          python -m pycroncage normalize '0 0 * * 7' --policy high_freq
+          python -m pycroncage audit '0 0 * * *' --policy high_freq --from 2027-01-01T00:00:00Z --json
+          python -m pycroncage next '0 0 29 2 *' --policy high_freq --count 2 --from 2027-01-01T00:00:00Z --json
+          python -m pycroncage jitter '0 * * * *' --policy high_freq --seed tenant-a
+          python -m pycroncage --version
+          if python -m pycroncage audit '* * * * *' --policy strict --json; then
             echo 'runaway cron unexpectedly passed' >&2
             exit 1
           else
