@@ -241,6 +241,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    if argv is None:
+        # Only as a command: a program that calls main([...]) keeps its own streams.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(newline="\n")
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

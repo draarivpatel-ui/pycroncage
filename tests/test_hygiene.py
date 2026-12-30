@@ -135,6 +135,7 @@ class RepositoryHygieneTests(unittest.TestCase):
         self.assertNotIn("workflow_dispatch", text)
         self.assertNotIn("pull_request", text)
 
+    @unittest.skipUnless(os.name == "posix", "POSIX executable modes only")
     def test_check_dist_is_executable(self):
         mode = (ROOT / "scripts/check_dist.py").stat().st_mode
         self.assertTrue(mode & 0o111)

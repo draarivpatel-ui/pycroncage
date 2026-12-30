@@ -1,17 +1,20 @@
 """Command line exit code, stdin, JSON, and terminal neutralization tests."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import unittest
 
 from helpers import CronCageTestCase, run_cli
+from pycroncage.cli import main
 
 
 class CliBasicTests(CronCageTestCase):
     def test_version(self):
         proc = run_cli("--version")
         self.assertEqual(proc.returncode, 0)
-        self.assertEqual(proc.stdout, b"pycroncage 1.2.1\n")
+        self.assertEqual(proc.stdout, b"pycroncage 1.2.2\n")
         self.assertEqual(proc.stderr, b"")
 
     def test_no_command_usage_error(self):
@@ -77,6 +80,16 @@ class CliBasicTests(CronCageTestCase):
         proc = run_cli("normalize", "--policy", "high_freq", input_data=b"")
         self.assertEqual(proc.returncode, 2)
         self.assertIn(b"PYCRONCAGE_EMPTY_FIELD", proc.stderr)
+
+
+class CalledFromAProgramTests(unittest.TestCase):
+    def test_main_with_arguments_leaves_the_streams_of_the_caller_alone(self):
+        raw = io.BytesIO()
+        with contextlib.redirect_stdout(io.TextIOWrapper(raw, encoding="utf-8", newline="\r\n")) as out:
+            main(["normalize", "0 0 * * *"])
+            print("mine")
+            out.flush()
+        self.assertTrue(raw.getvalue().endswith(b"mine\r\n"))
 
 
 class CliCommandTests(CronCageTestCase):

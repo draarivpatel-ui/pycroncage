@@ -2,7 +2,7 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from pycroncage import CronPolicy, audit_cron, estimate_frequency, next_runs, parse_cron, schedule
+from pycroncage import CODE, CronCageError, CronPolicy, audit_cron, estimate_frequency, next_runs, parse_cron, schedule
 
 START = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
 WEEKLY = CronPolicy(min_interval_seconds=6 * 86400, max_runs_per_hour=0, max_runs_per_day=0)
@@ -36,7 +36,12 @@ class FullDayRangeTests(unittest.TestCase):
     def test_fast_transition_scan_matches_the_converted_instants(self):
         start = datetime(2027, 1, 1, 0, 0, 0, 5, tzinfo=timezone.utc)
         for name in ("America/New_York", "Australia/Lord_Howe", "Europe/London"):
-            zone = schedule._load_timezone(name)
+            try:
+                zone = schedule._load_timezone(name)
+            except CronCageError as error:
+                if error.code == CODE["TIMEZONE_UNAVAILABLE"]:
+                    self.skipTest("IANA timezone data is unavailable")
+                raise
             for text in ("0 */20 * * * *", "0 30 1-3 * * 0", "0 0 2 L * *"):
                 expression = parse_cron(text, policy="high_freq")
                 for transition in schedule._enumerate_transitions(zone, start, start + timedelta(days=700)):
